@@ -224,7 +224,30 @@ export default function SharePage() {
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [audio, setAudio] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [questions, setQuestions] = useState<string[]>([]);
+  const [loadingQuestions, setLoadingQuestions] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const STORY_THRESHOLD = 80;
+  const showStoryHelper = photo !== null && form.memory.trim().length < STORY_THRESHOLD;
+
+  async function handleStoryHelper() {
+    setLoadingQuestions(true);
+    setQuestions([]);
+    try {
+      const res = await fetch("/api/story-helper", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ guestName: form.name, relationship: form.relationship }),
+      });
+      const data = await res.json();
+      if (data.questions) setQuestions(data.questions);
+    } catch {
+      setQuestions(["What was the occasion when this photo was taken?", "Who else was there with you and Lyssa?", "What do you remember most about that moment?", "Why does this memory mean so much to you?"]);
+    } finally {
+      setLoadingQuestions(false);
+    }
+  }
 
   function handleChange(
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
@@ -266,6 +289,7 @@ export default function SharePage() {
   function removePhoto() {
     setPhoto(null);
     setPhotoError(null);
+    setQuestions([]);
     if (fileRef.current) fileRef.current.value = "";
   }
 
@@ -397,6 +421,50 @@ export default function SharePage() {
               className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-gray-800 placeholder-gray-400 focus:border-rose-400 focus:ring-2 focus:ring-rose-100 outline-none transition resize-none"
             />
           </div>
+
+          {/* AI Story Helper */}
+          {showStoryHelper && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+              <div className="flex items-start gap-3">
+                <span className="text-2xl shrink-0">✨</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-amber-900">
+                    You uploaded a photo — need help telling its story?
+                  </p>
+                  <p className="text-xs text-amber-700 mt-0.5">
+                    Let AI suggest a few questions to spark your memory.
+                  </p>
+                  {questions.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={handleStoryHelper}
+                      disabled={loadingQuestions}
+                      className="mt-3 inline-flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-sm font-semibold px-4 py-2 transition"
+                    >
+                      {loadingQuestions ? (
+                        <>
+                          <span className="animate-spin text-base">⟳</span>
+                          Thinking…
+                        </>
+                      ) : (
+                        "Help me tell this story ✨"
+                      )}
+                    </button>
+                  )}
+                  {questions.length > 0 && (
+                    <ul className="mt-3 space-y-2">
+                      {questions.map((q, i) => (
+                        <li key={i} className="flex items-start gap-2 text-sm text-amber-900">
+                          <span className="text-amber-400 font-bold shrink-0">{i + 1}.</span>
+                          <span>{q}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Emotion */}
           <div>

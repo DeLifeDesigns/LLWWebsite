@@ -19,6 +19,20 @@ type Emotion = (typeof EMOTIONS)[number]["label"] | "";
 
 const MAX_RECORD_SECONDS = 60;
 
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+/**
+ * Metadata stored in the MemoryEntry. The actual video bytes live separately
+ * under `storageKey` (localStorage for now; Firebase Storage path later).
+ */
+export interface VideoMeta {
+  storageKey: string;       // "video_<entryId>" locally; Firebase path in prod
+  filename: string;
+  mimeType: string;
+  durationSeconds: number;
+  sizeBytes: number;
+}
+
 interface MemoryEntry {
   id: string;
   name: string;
@@ -29,6 +43,7 @@ interface MemoryEntry {
   emotion: Emotion;
   photo: string | null;
   audio: string | null;
+  videoMeta: VideoMeta | null;  // metadata only — media stored separately
   submittedAt: string;
 }
 
@@ -47,7 +62,6 @@ function VoiceRecorder({ onAudio }: { onAudio: (dataUrl: string | null) => void 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  // Pick the best supported MIME type
   function pickMime() {
     const candidates = [
       "audio/webm;codecs=opus",
@@ -73,7 +87,6 @@ function VoiceRecorder({ onAudio }: { onAudio: (dataUrl: string | null) => void 
     setAudioUrl(url);
     setState("preview");
 
-    // Convert to base64 for localStorage
     const reader = new FileReader();
     reader.onload = () => onAudio(reader.result as string);
     reader.readAsDataURL(blob);
@@ -96,7 +109,7 @@ function VoiceRecorder({ onAudio }: { onAudio: (dataUrl: string | null) => void 
         finalise(chunksRef.current, recorder.mimeType);
       };
 
-      recorder.start(250); // collect chunks every 250 ms
+      recorder.start(250);
       mediaRef.current = recorder;
       setState("recording");
       setSeconds(0);
@@ -127,7 +140,6 @@ function VoiceRecorder({ onAudio }: { onAudio: (dataUrl: string | null) => void 
     onAudio(null);
   }
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       stopTimer();
@@ -161,7 +173,6 @@ function VoiceRecorder({ onAudio }: { onAudio: (dataUrl: string | null) => void 
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              {/* Pulsing dot */}
               <span className="relative flex h-3 w-3">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-75" />
                 <span className="relative inline-flex rounded-full h-3 w-3 bg-rose-600" />
@@ -170,7 +181,6 @@ function VoiceRecorder({ onAudio }: { onAudio: (dataUrl: string | null) => void 
             </div>
             <span className="text-sm font-mono text-rose-500">{fmt(seconds)} / 1:00</span>
           </div>
-          {/* Progress bar */}
           <div className="h-1.5 rounded-full bg-rose-200 overflow-hidden">
             <div
               className="h-full rounded-full bg-rose-500 transition-all duration-1000"
@@ -209,6 +219,348 @@ function VoiceRecorder({ onAudio }: { onAudio: (dataUrl: string | null) => void 
   );
 }
 
+// ─── Video Uploader ───────────────────────────────────────────────────────────
+
+const MAX_VIDEO_BYTES = 50_000_000; // 50 MB — practical localStorage ceiling
+
+function pickVideoMime() {
+  const candidates = [
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+    "video/mp4",
+  ];
+  return candidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
+}
+
+function fmtDuration(s: number) {
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+}
+
+function fmtBytes(n: number) {
+  if (n < 1_000_000) return `${(n / 1_000).toFixed(0)} KB`;
+  return `${(n / 1_000_000).toFixed(1)} MB`;
+}
+
+interface VideoUploaderProps {
+  /** Called with (meta, dataUrl) when a video is ready, or (null, null) when discarded. */
+  onVideo: (meta: VideoMeta | null, dataUrl: string | null) => void;
+}
+
+type VideoPhase = "idle" | "recording" | "preview";
+
+function VideoUploader({ onVideo }: VideoUploaderProps) {
+  const [phase, setPhase] = useState<VideoPhase>("idle");
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [pendingMeta, setPendingMeta] = useState<Omit<VideoMeta, "storageKey"> | null>(null);
+  const [pendingDataUrl, setPendingDataUrl] = useState<string | null>(null);
+  const [seconds, setSeconds] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const liveVideoRef = useRef<HTMLVideoElement>(null);  // live camera feed
+  const mediaRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const stopTimer = useCallback(() => {
+    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+  }, []);
+
+  /** Validates duration of an uploaded file via a hidden <video> element. */
+  function checkDuration(url: string): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const v = document.createElement("video");
+      v.preload = "metadata";
+      v.onloadedmetadata = () => { URL.revokeObjectURL(url); resolve(v.duration); };
+      v.onerror = () => reject(new Error("Could not read video"));
+      v.src = url;
+    });
+  }
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+
+    if (!file.type.startsWith("video/")) {
+      setError("Please choose a video file.");
+      return;
+    }
+    if (file.size > MAX_VIDEO_BYTES) {
+      setError(`Video is too large (${fmtBytes(file.size)}). Maximum is ${fmtBytes(MAX_VIDEO_BYTES)}.`);
+      return;
+    }
+
+    // Check duration
+    const tempUrl = URL.createObjectURL(file);
+    let duration: number;
+    try {
+      duration = await checkDuration(tempUrl);
+    } catch {
+      setError("Could not read video duration. Please try a different file.");
+      return;
+    }
+
+    if (duration > MAX_RECORD_SECONDS + 1) { // +1 for float imprecision
+      setError(`Video is ${Math.round(duration)}s long. Maximum is ${MAX_RECORD_SECONDS}s.`);
+      return;
+    }
+
+    // Convert to data URL for storage
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      const objUrl = URL.createObjectURL(file);
+      setPreviewUrl(objUrl);
+      setPendingDataUrl(dataUrl);
+      setPendingMeta({
+        filename: file.name,
+        mimeType: file.type,
+        durationSeconds: Math.round(duration),
+        sizeBytes: file.size,
+      });
+      setPhase("preview");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function startRecording() {
+    setError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+        audio: true,
+      });
+      streamRef.current = stream;
+
+      // Show live feed
+      if (liveVideoRef.current) {
+        liveVideoRef.current.srcObject = stream;
+        liveVideoRef.current.play();
+      }
+
+      const mime = pickVideoMime();
+      const recorder = new MediaRecorder(
+        stream,
+        mime ? { mimeType: mime } : undefined,
+      );
+      chunksRef.current = [];
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        finaliseRecording(chunksRef.current, recorder.mimeType);
+      };
+
+      recorder.start(250);
+      mediaRef.current = recorder;
+      setPhase("recording");
+      setSeconds(0);
+
+      timerRef.current = setInterval(() => {
+        setSeconds((s) => {
+          if (s + 1 >= MAX_RECORD_SECONDS) {
+            recorder.stop();
+            return MAX_RECORD_SECONDS;
+          }
+          return s + 1;
+        });
+      }, 1000);
+    } catch {
+      setError("Camera access was denied. Please allow camera access and try again.");
+    }
+  }
+
+  function stopRecording() {
+    stopTimer();
+    mediaRef.current?.stop();
+  }
+
+  function finaliseRecording(chunks: Blob[], mime: string) {
+    stopTimer();
+    const blob = new Blob(chunks, { type: mime || "video/webm" });
+
+    if (blob.size > MAX_VIDEO_BYTES) {
+      setError(`Recording is too large (${fmtBytes(blob.size)}). Firebase Storage support is coming soon for larger videos.`);
+      setPhase("idle");
+      return;
+    }
+
+    const objUrl = URL.createObjectURL(blob);
+    setPreviewUrl(objUrl);
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setPendingDataUrl(reader.result as string);
+      setPendingMeta({
+        filename: `recording.${mime.includes("mp4") ? "mp4" : "webm"}`,
+        mimeType: mime || "video/webm",
+        durationSeconds: seconds,
+        sizeBytes: blob.size,
+      });
+      setPhase("preview");
+    };
+    reader.readAsDataURL(blob);
+  }
+
+  function discard() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setPendingMeta(null);
+    setPendingDataUrl(null);
+    setSeconds(0);
+    setPhase("idle");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    onVideo(null, null);
+  }
+
+  function confirmVideo() {
+    if (!pendingMeta || !pendingDataUrl) return;
+    // storageKey is assigned on submit (needs entryId); pass a placeholder here
+    // The parent will swap in the real key at submit time.
+    onVideo({ ...pendingMeta, storageKey: "__pending__" }, pendingDataUrl);
+  }
+
+  useEffect(() => {
+    return () => {
+      stopTimer();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [stopTimer, previewUrl]);
+
+  const pct = (seconds / MAX_RECORD_SECONDS) * 100;
+
+  return (
+    <div>
+      <label className="block text-sm font-semibold text-gray-700 mb-2">
+        Video <span className="text-gray-400 font-normal">(optional · up to 60 s)</span>
+      </label>
+
+      {/* ── Idle: two entry points ── */}
+      {phase === "idle" && (
+        <div className="grid grid-cols-2 gap-3">
+          {/* Upload / film with phone */}
+          <label
+            htmlFor="video-upload"
+            className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 hover:border-violet-300 hover:bg-violet-50 transition py-6 cursor-pointer text-gray-500 hover:text-violet-600"
+          >
+            <span className="text-2xl">🎬</span>
+            <span className="text-xs font-medium text-center leading-tight">
+              Upload or<br />film with phone
+            </span>
+            <input
+              id="video-upload"
+              ref={fileInputRef}
+              type="file"
+              accept="video/*"
+              className="sr-only"
+              onChange={handleFileChange}
+            />
+          </label>
+
+          {/* Record in browser */}
+          <button
+            type="button"
+            onClick={startRecording}
+            className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 hover:border-violet-300 hover:bg-violet-50 transition py-6 text-gray-500 hover:text-violet-600"
+          >
+            <span className="text-2xl">📹</span>
+            <span className="text-xs font-medium text-center leading-tight">
+              Record<br />with camera
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* ── Recording: live feed + controls ── */}
+      {phase === "recording" && (
+        <div className="rounded-2xl border border-violet-200 bg-violet-50 overflow-hidden">
+          {/* Live camera feed */}
+          <div className="relative bg-black aspect-video">
+            <video
+              ref={liveVideoRef}
+              muted
+              playsInline
+              className="w-full h-full object-cover"
+            />
+            {/* REC badge */}
+            <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-black/60 rounded-full px-3 py-1">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-600" />
+              </span>
+              <span className="text-white text-xs font-semibold">REC</span>
+            </div>
+            {/* Timer */}
+            <span className="absolute top-3 right-3 text-white text-xs font-mono bg-black/60 rounded-full px-2.5 py-1">
+              {fmtDuration(seconds)} / 1:00
+            </span>
+          </div>
+
+          {/* Progress + stop */}
+          <div className="p-4 flex flex-col gap-3">
+            <div className="h-1.5 rounded-full bg-violet-200 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-violet-500 transition-all duration-1000"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="self-end rounded-xl bg-violet-600 text-white text-sm font-semibold px-5 py-2 hover:bg-violet-700 transition"
+            >
+              Stop recording
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Preview ── */}
+      {phase === "preview" && previewUrl && pendingMeta && (
+        <div className="rounded-2xl border border-gray-200 bg-gray-50 overflow-hidden">
+          <video
+            src={previewUrl}
+            controls
+            playsInline
+            className="w-full aspect-video object-cover bg-black"
+          />
+          <div className="p-4 flex items-center justify-between gap-3">
+            <div className="text-xs text-gray-500 leading-relaxed">
+              <span className="font-medium text-gray-700">{pendingMeta.filename}</span>
+              <br />
+              {fmtDuration(pendingMeta.durationSeconds)} · {fmtBytes(pendingMeta.sizeBytes)}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={discard}
+                className="text-xs text-gray-400 hover:text-red-500 transition"
+              >
+                Remove
+              </button>
+              <button
+                type="button"
+                onClick={confirmVideo}
+                className="rounded-xl bg-violet-600 text-white text-sm font-semibold px-4 py-2 hover:bg-violet-700 transition"
+              >
+                Use this video ✓
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {error && <p className="mt-2 text-sm text-red-500">{error}</p>}
+    </div>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function SharePage() {
@@ -223,6 +575,9 @@ export default function SharePage() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [audio, setAudio] = useState<string | null>(null);
+  // Video: metadata lives in the entry; dataUrl stored separately in localStorage
+  const [videoMeta, setVideoMeta] = useState<VideoMeta | null>(null);
+  const [videoDataUrl, setVideoDataUrl] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [questions, setQuestions] = useState<string[]>([]);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
@@ -293,15 +648,32 @@ export default function SharePage() {
     if (fileRef.current) fileRef.current.value = "";
   }
 
+  function handleVideo(meta: VideoMeta | null, dataUrl: string | null) {
+    setVideoMeta(meta);
+    setVideoDataUrl(dataUrl);
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
+    const id = crypto.randomUUID();
+
+    // Resolve the storage key now that we have the entry ID
+    let resolvedMeta: VideoMeta | null = null;
+    if (videoMeta && videoDataUrl) {
+      const storageKey = `video_${id}`;
+      // Store video bytes separately — swap for Firebase Storage upload later
+      localStorage.setItem(storageKey, videoDataUrl);
+      resolvedMeta = { ...videoMeta, storageKey };
+    }
+
     const entry: MemoryEntry = {
-      id: crypto.randomUUID(),
+      id,
       ...form,
       emotion,
       photo,
       audio,
+      videoMeta: resolvedMeta,
       submittedAt: new Date().toISOString(),
     };
 
@@ -330,6 +702,8 @@ export default function SharePage() {
                 setEmotion("");
                 setPhoto(null);
                 setAudio(null);
+                setVideoMeta(null);
+                setVideoDataUrl(null);
                 setSubmitted(false);
               }}
               className="rounded-2xl bg-rose-600 py-3 text-white font-semibold hover:bg-rose-700 transition"
@@ -570,6 +944,9 @@ export default function SharePage() {
               <p className="mt-2 text-sm text-red-500">{photoError}</p>
             )}
           </div>
+
+          {/* Video upload / record */}
+          <VideoUploader onVideo={handleVideo} />
 
           {/* Voice recording */}
           <VoiceRecorder onAudio={setAudio} />

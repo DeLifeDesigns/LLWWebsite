@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -15,6 +15,14 @@ const EMOTION_EMOJI: Record<string, string> = {
   Wisdom: "🌿",
 };
 
+interface VideoMeta {
+  storageKey: string;
+  filename: string;
+  mimeType: string;
+  durationSeconds: number;
+  sizeBytes: number;
+}
+
 interface MemoryEntry {
   id: string;
   name: string;
@@ -25,10 +33,23 @@ interface MemoryEntry {
   emotion?: string;
   photo: string | null;
   audio?: string | null;
+  videoMeta?: VideoMeta | null;
   submittedAt: string;
 }
 
 function MemoryCard({ m }: { m: MemoryEntry }) {
+  const [videoSrc, setVideoSrc] = useState<string | null>(null);
+  const videoLoaded = useRef(false);
+
+  useEffect(() => {
+    if (m.videoMeta?.storageKey && !videoLoaded.current) {
+      videoLoaded.current = true;
+      // Load video bytes from localStorage; swap for Firebase Storage URL later
+      const stored = localStorage.getItem(m.videoMeta.storageKey);
+      if (stored) setVideoSrc(stored);
+    }
+  }, [m.videoMeta]);
+
   return (
     <article className="group bg-white rounded-[2rem] overflow-hidden shadow-md hover:shadow-2xl transition-all duration-500 ease-out hover:-translate-y-1 flex flex-col">
       {/* Photo */}
@@ -95,6 +116,31 @@ function MemoryCard({ m }: { m: MemoryEntry }) {
               <span className="font-medium">Voice message</span>
             </div>
             <audio controls src={m.audio} className="w-full h-9" preload="none" />
+          </div>
+        )}
+
+        {/* Video player */}
+        {m.videoMeta && (
+          <div className="mt-1">
+            <div className="flex items-center gap-2 text-[11px] text-gray-400 mb-1.5">
+              <span>🎬</span>
+              <span className="font-medium">
+                Video · {m.videoMeta.durationSeconds}s
+              </span>
+            </div>
+            {videoSrc ? (
+              <video
+                controls
+                playsInline
+                src={videoSrc}
+                className="w-full rounded-xl bg-black"
+                preload="none"
+              />
+            ) : (
+              <div className="w-full rounded-xl bg-gray-100 flex items-center justify-center py-6 text-gray-400 text-xs">
+                Video loading…
+              </div>
+            )}
           </div>
         )}
       </div>

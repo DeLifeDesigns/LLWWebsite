@@ -24,6 +24,7 @@ interface MemoryEntry {
   location: string;
   emotion?: string;
   photo: string | null;
+  audio?: string | null;
   submittedAt: string;
 }
 
@@ -85,6 +86,17 @@ function MemoryCard({ m }: { m: MemoryEntry }) {
         <p className="text-[14px] text-gray-600 leading-[1.75] italic flex-1">
           &ldquo;{m.memory}&rdquo;
         </p>
+
+        {/* Audio player */}
+        {m.audio && (
+          <div className="mt-1">
+            <div className="flex items-center gap-2 text-[11px] text-gray-400 mb-1.5">
+              <span>🎙️</span>
+              <span className="font-medium">Voice message</span>
+            </div>
+            <audio controls src={m.audio} className="w-full h-9" preload="none" />
+          </div>
+        )}
       </div>
     </article>
   );

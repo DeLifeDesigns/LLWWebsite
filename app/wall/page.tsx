@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 
 interface MemoryEntry {
@@ -10,6 +11,7 @@ interface MemoryEntry {
   memory: string;
   year: string;
   location: string;
+  photo: string | null;
   submittedAt: string;
 }
 
@@ -20,7 +22,6 @@ export default function WallPage() {
   useEffect(() => {
     const raw = localStorage.getItem("memories");
     const entries: MemoryEntry[] = raw ? JSON.parse(raw) : [];
-    // Newest first
     entries.sort(
       (a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
     );
@@ -68,29 +69,43 @@ export default function WallPage() {
               {memories.map((m) => (
                 <article
                   key={m.id}
-                  className="bg-white shadow-lg rounded-3xl p-6 flex flex-col gap-3 hover:shadow-xl transition-shadow"
+                  className="bg-white shadow-lg rounded-3xl overflow-hidden flex flex-col hover:shadow-xl transition-shadow"
                 >
-                  {/* Quote */}
-                  <p className="text-gray-700 text-base leading-7 italic flex-1">
-                    &ldquo;{m.memory}&rdquo;
-                  </p>
-
-                  {/* Divider */}
-                  <div className="border-t border-gray-100" />
-
-                  {/* Meta */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-semibold text-gray-800">{m.name}</p>
-                      <p className="text-sm text-rose-500">{m.relationship}</p>
+                  {/* Photo */}
+                  {m.photo && (
+                    <div className="relative w-full h-52 shrink-0">
+                      <Image
+                        src={m.photo}
+                        alt={`Photo from ${m.name}`}
+                        fill
+                        className="object-cover"
+                      />
                     </div>
-                    <div className="text-right shrink-0">
-                      {m.year && (
-                        <p className="text-sm text-gray-500">{m.year}</p>
-                      )}
-                      {m.location && (
-                        <p className="text-sm text-gray-400">{m.location}</p>
-                      )}
+                  )}
+
+                  <div className="p-6 flex flex-col gap-3 flex-1">
+                    {/* Quote */}
+                    <p className="text-gray-700 text-base leading-7 italic flex-1">
+                      &ldquo;{m.memory}&rdquo;
+                    </p>
+
+                    {/* Divider */}
+                    <div className="border-t border-gray-100" />
+
+                    {/* Meta */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-gray-800">{m.name}</p>
+                        <p className="text-sm text-rose-500">{m.relationship}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        {m.year && (
+                          <p className="text-sm text-gray-500">{m.year}</p>
+                        )}
+                        {m.location && (
+                          <p className="text-sm text-gray-400">{m.location}</p>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </article>

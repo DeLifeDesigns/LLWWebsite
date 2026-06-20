@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 
 interface MemoryEntry {
@@ -10,6 +11,7 @@ interface MemoryEntry {
   memory: string;
   year: string;
   location: string;
+  photo: string | null;
   submittedAt: string;
 }
 
@@ -21,12 +23,27 @@ export default function SharePage() {
     year: "",
     location: "",
   });
+  const [photo, setPhoto] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   function handleChange(
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  }
+
+  function handlePhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setPhoto(reader.result as string);
+    reader.readAsDataURL(file);
+  }
+
+  function removePhoto() {
+    setPhoto(null);
+    if (fileRef.current) fileRef.current.value = "";
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -35,6 +52,7 @@ export default function SharePage() {
     const entry: MemoryEntry = {
       id: crypto.randomUUID(),
       ...form,
+      photo,
       submittedAt: new Date().toISOString(),
     };
 
@@ -61,6 +79,7 @@ export default function SharePage() {
             <button
               onClick={() => {
                 setForm({ name: "", relationship: "", memory: "", year: "", location: "" });
+                setPhoto(null);
                 setSubmitted(false);
               }}
               className="rounded-2xl bg-rose-600 py-3 text-white font-semibold hover:bg-rose-700 transition"
@@ -153,7 +172,7 @@ export default function SharePage() {
             />
           </div>
 
-          {/* Year + Location side by side */}
+          {/* Year + Location */}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-1" htmlFor="year">
@@ -185,6 +204,50 @@ export default function SharePage() {
                 className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-gray-800 placeholder-gray-400 focus:border-rose-400 focus:ring-2 focus:ring-rose-100 outline-none transition"
               />
             </div>
+          </div>
+
+          {/* Photo upload */}
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-1">
+              Photo <span className="text-gray-400 font-normal">(optional)</span>
+            </label>
+
+            {photo ? (
+              <div className="relative rounded-2xl overflow-hidden border border-gray-200">
+                <Image
+                  src={photo}
+                  alt="Preview"
+                  width={600}
+                  height={400}
+                  className="w-full object-cover max-h-64"
+                />
+                <button
+                  type="button"
+                  onClick={removePhoto}
+                  className="absolute top-2 right-2 bg-white/90 hover:bg-white text-gray-700 rounded-full w-8 h-8 flex items-center justify-center shadow text-lg leading-none transition"
+                  aria-label="Remove photo"
+                >
+                  ×
+                </button>
+              </div>
+            ) : (
+              <label
+                htmlFor="photo"
+                className="flex flex-col items-center justify-center gap-2 w-full rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 py-8 cursor-pointer hover:border-rose-300 hover:bg-rose-50 transition"
+              >
+                <span className="text-3xl">📷</span>
+                <span className="text-sm text-gray-500">Click to upload a photo</span>
+                <span className="text-xs text-gray-400">JPG, PNG, WEBP — max ~4 MB</span>
+                <input
+                  id="photo"
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={handlePhoto}
+                />
+              </label>
+            )}
           </div>
 
           <button

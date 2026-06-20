@@ -24,6 +24,7 @@ export default function SharePage() {
     location: "",
   });
   const [photo, setPhoto] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -36,13 +37,38 @@ export default function SharePage() {
   function handlePhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setPhotoError(null);
+
     const reader = new FileReader();
-    reader.onload = () => setPhoto(reader.result as string);
+    reader.onload = (ev) => {
+      const img = new window.Image();
+      img.onload = () => {
+        const MAX_WIDTH = 900;
+        const scale = img.width > MAX_WIDTH ? MAX_WIDTH / img.width : 1;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL("image/jpeg", 0.65);
+
+        // localStorage quota is ~5 MB; base64 overhead ~33%, so cap at ~3.5 MB
+        if (compressed.length > 3_500_000) {
+          setPhotoError("This photo is too large. Please choose a smaller photo.");
+          if (fileRef.current) fileRef.current.value = "";
+          return;
+        }
+
+        setPhoto(compressed);
+      };
+      img.src = ev.target!.result as string;
+    };
     reader.readAsDataURL(file);
   }
 
   function removePhoto() {
     setPhoto(null);
+    setPhotoError(null);
     if (fileRef.current) fileRef.current.value = "";
   }
 
@@ -247,6 +273,9 @@ export default function SharePage() {
                   onChange={handlePhoto}
                 />
               </label>
+            )}
+            {photoError && (
+              <p className="mt-2 text-sm text-red-500">{photoError}</p>
             )}
           </div>
 

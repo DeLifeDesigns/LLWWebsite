@@ -4,6 +4,19 @@ import { useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
+const EMOTIONS = [
+  { label: "Love",       emoji: "❤️" },
+  { label: "Joy",        emoji: "✨" },
+  { label: "Gratitude",  emoji: "🙏" },
+  { label: "Laughter",   emoji: "😄" },
+  { label: "Faith",      emoji: "🕊️" },
+  { label: "Family",     emoji: "👨‍👩‍👧‍👦" },
+  { label: "Adventure",  emoji: "🌍" },
+  { label: "Wisdom",     emoji: "🌿" },
+] as const;
+
+type Emotion = (typeof EMOTIONS)[number]["label"] | "";
+
 interface MemoryEntry {
   id: string;
   name: string;
@@ -11,6 +24,7 @@ interface MemoryEntry {
   memory: string;
   year: string;
   location: string;
+  emotion: Emotion;
   photo: string | null;
   submittedAt: string;
 }
@@ -23,6 +37,7 @@ export default function SharePage() {
     year: "",
     location: "",
   });
+  const [emotion, setEmotion] = useState<Emotion>("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -78,6 +93,7 @@ export default function SharePage() {
     const entry: MemoryEntry = {
       id: crypto.randomUUID(),
       ...form,
+      emotion,
       photo,
       submittedAt: new Date().toISOString(),
     };
@@ -105,6 +121,7 @@ export default function SharePage() {
             <button
               onClick={() => {
                 setForm({ name: "", relationship: "", memory: "", year: "", location: "" });
+                setEmotion("");
                 setPhoto(null);
                 setSubmitted(false);
               }}
@@ -196,6 +213,30 @@ export default function SharePage() {
               onChange={handleChange}
               className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-gray-800 placeholder-gray-400 focus:border-rose-400 focus:ring-2 focus:ring-rose-100 outline-none transition resize-none"
             />
+          </div>
+
+          {/* Emotion */}
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">
+              Emotion <span className="text-gray-400 font-normal">(optional)</span>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {EMOTIONS.map(({ label, emoji }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setEmotion(emotion === label ? "" : label)}
+                  className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium border transition ${
+                    emotion === label
+                      ? "bg-rose-600 border-rose-600 text-white"
+                      : "bg-gray-50 border-gray-200 text-gray-600 hover:border-rose-300 hover:bg-rose-50"
+                  }`}
+                >
+                  <span>{emoji}</span>
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Year + Location */}

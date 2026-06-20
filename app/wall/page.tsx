@@ -4,6 +4,17 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
+const EMOTION_EMOJI: Record<string, string> = {
+  Love: "❤️",
+  Joy: "✨",
+  Gratitude: "🙏",
+  Laughter: "😄",
+  Faith: "🕊️",
+  Family: "👨‍👩‍👧‍👦",
+  Adventure: "🌍",
+  Wisdom: "🌿",
+};
+
 interface MemoryEntry {
   id: string;
   name: string;
@@ -11,6 +22,7 @@ interface MemoryEntry {
   memory: string;
   year: string;
   location: string;
+  emotion?: string;
   photo: string | null;
   submittedAt: string;
 }
@@ -48,18 +60,22 @@ function MemoryCard({ m }: { m: MemoryEntry }) {
             </p>
           </div>
 
-          {(m.year || m.location) && (
-            <div className="text-right shrink-0">
-              {m.year && (
-                <p className="text-[13px] font-medium text-gray-400">{m.year}</p>
-              )}
-              {m.location && (
-                <p className="text-[12px] text-gray-300 mt-0.5 flex items-center justify-end gap-1">
-                  <span>📍</span>{m.location}
-                </p>
-              )}
-            </div>
-          )}
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            {m.emotion && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 border border-rose-100 px-2.5 py-0.5 text-[11px] font-medium text-rose-500">
+                <span>{EMOTION_EMOJI[m.emotion]}</span>
+                <span>{m.emotion}</span>
+              </span>
+            )}
+            {m.year && (
+              <p className="text-[13px] font-medium text-gray-400">{m.year}</p>
+            )}
+            {m.location && (
+              <p className="text-[12px] text-gray-300 flex items-center gap-1">
+                <span>📍</span>{m.location}
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Divider */}

@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { collection, getDocs, orderBy, query } from "firebase/firestore";
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { db } from "@/lib/firebase";
 
 const EMOTION_EMOJI: Record<string, string> = {
   Love: "❤️",
@@ -25,34 +27,29 @@ interface MediaMeta {
   createdAt: string;
 }
 
-interface MemoryEntry {
+interface MemoryDocument {
   id: string;
   name: string;
   relationship: string;
-  memory: string;
-  year: string;
-  location: string;
+  story: string;
   emotion?: string;
-  // Current shape: Firebase-backed media array
-  media?: MediaMeta[];
-  // Legacy shape: kept for backward compat with old localStorage entries
-  photo?: string | null;
-  audio?: string | null;
+  year?: string;
+  location?: string;
   submittedAt: string;
+  media: MediaMeta[];
 }
 
-function MemoryCard({ m }: { m: MemoryEntry }) {
-  // Support both new (media[]) and legacy (photo string) shapes
-  const photoUrl = m.media?.find((x) => x.type === "photo")?.downloadUrl ?? m.photo ?? null;
-  const videoMeta = m.media?.find((x) => x.type === "video") ?? null;
+function MemoryCard({ m }: { m: MemoryDocument }) {
+  const photo = m.media.find((x) => x.type === "photo");
+  const video = m.media.find((x) => x.type === "video");
 
   return (
     <article className="group bg-white rounded-[2rem] overflow-hidden shadow-md hover:shadow-2xl transition-all duration-500 ease-out hover:-translate-y-1 flex flex-col">
       {/* Photo */}
-      {photoUrl ? (
+      {photo ? (
         <div className="relative w-full h-56 shrink-0 overflow-hidden">
           <Image
-            src={photoUrl}
+            src={photo.downloadUrl}
             alt={`Photo from ${m.name}`}
             fill
             className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
@@ -90,35 +87,24 @@ function MemoryCard({ m }: { m: MemoryEntry }) {
         {/* Divider */}
         <div className="h-px bg-gray-100" />
 
-        {/* Memory text */}
+        {/* Story text */}
         <p className="text-[14px] text-gray-600 leading-[1.75] italic flex-1">
-          &ldquo;{m.memory}&rdquo;
+          &ldquo;{m.story}&rdquo;
         </p>
 
-        {/* Audio player */}
-        {m.audio && (
-          <div className="mt-1">
-            <div className="flex items-center gap-2 text-[11px] text-gray-400 mb-1.5">
-              <span>🎙️</span>
-              <span className="font-medium">Voice message</span>
-            </div>
-            <audio controls src={m.audio} className="w-full h-9" preload="none" />
-          </div>
-        )}
-
-        {/* Video player — uses downloadUrl directly, no localStorage read */}
-        {videoMeta && (
+        {/* Video player */}
+        {video && (
           <div className="mt-1">
             <div className="flex items-center gap-2 text-[11px] text-gray-400 mb-1.5">
               <span>🎬</span>
               <span className="font-medium">
-                Video{videoMeta.duration ? ` · ${videoMeta.duration}s` : ""}
+                Video{video.duration ? ` · ${video.duration}s` : ""}
               </span>
             </div>
             <video
               controls
               playsInline
-              src={videoMeta.downloadUrl}
+              src={video.downloadUrl}
               className="w-full rounded-xl bg-black"
               preload="none"
             />
@@ -130,15 +116,27 @@ function MemoryCard({ m }: { m: MemoryEntry }) {
 }
 
 export default function WallPage() {
-  const [memories, setMemories] = useState<MemoryEntry[]>([]);
+  const [memories, setMemories] = useState<MemoryDocument[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const raw = localStorage.getItem("memories");
-    const entries: MemoryEntry[] = raw ? JSON.parse(raw) : [];
-    entries.sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
-    setMemories(entries);
-    setLoaded(true);
+    async function load() {
+      try {
+        const q = query(
+          collection(db, "memories"),
+          orderBy("submittedAt", "desc"),
+        );
+        const snapshot = await getDocs(q);
+        setMemories(snapshot.docs.map((d) => d.data() as MemoryDocument));
+      } catch (err) {
+        console.error("Failed to load memories:", err);
+        setError("Could not load memories. Please refresh the page.");
+      } finally {
+        setLoaded(true);
+      }
+    }
+    load();
   }, []);
 
   return (
@@ -156,8 +154,20 @@ export default function WallPage() {
           )}
         </div>
 
+        {/* Error */}
+        {error && (
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-center text-red-700 text-sm mb-8">
+            {error}
+          </div>
+        )}
+
+        {/* Loading */}
+        {!loaded && (
+          <div className="text-center text-gray-400 text-sm py-16">Loading memories…</div>
+        )}
+
         {/* Empty state */}
-        {loaded && memories.length === 0 && (
+        {loaded && !error && memories.length === 0 && (
           <div className="bg-white rounded-[2rem] shadow-md p-16 text-center max-w-md mx-auto">
             <div className="text-5xl mb-5">📖</div>
             <h2 className="text-xl font-semibold text-gray-800 mb-2">No memories yet</h2>

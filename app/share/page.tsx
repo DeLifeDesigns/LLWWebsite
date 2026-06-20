@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { saveMemory } from "@/lib/saveMemory";
 import { uploadMedia } from "@/lib/uploadMedia";
 
 const EMOTIONS = [
@@ -565,17 +566,17 @@ export default function SharePage() {
       return;
     }
 
-    const entry: MemoryEntry = {
+    await saveMemory({
       id,
-      ...form,
+      name: form.name,
+      relationship: form.relationship,
+      story: form.memory,   // internal key "memory" → Firestore field "story"
       emotion,
+      year: form.year,
+      location: form.location,
       media,
-      audio,
       submittedAt: now,
-    };
-
-    const existing: MemoryEntry[] = JSON.parse(localStorage.getItem("memories") ?? "[]");
-    localStorage.setItem("memories", JSON.stringify([...existing, entry]));
+    });
     setUploading(false);
     setUploadProgress(0);
     setSubmitted(true);

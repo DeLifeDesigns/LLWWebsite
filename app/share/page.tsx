@@ -272,10 +272,12 @@ function VideoUploader({ onVideo }: VideoUploaderProps) {
     }
 
     const objUrl = URL.createObjectURL(file);
+    const meta: VideoFileMeta = { filename: file.name, mimeType: file.type, durationSeconds: Math.round(duration), sizeBytes: file.size };
     setPreviewUrl(objUrl);
     setPendingBlob(file);
-    setPendingMeta({ filename: file.name, mimeType: file.type, durationSeconds: Math.round(duration), sizeBytes: file.size });
+    setPendingMeta(meta);
     setPhase("preview");
+    onVideo(file, meta);  // auto-attach immediately — no separate confirm step
   }
 
   async function startRecording() {
@@ -314,11 +316,13 @@ function VideoUploader({ onVideo }: VideoUploaderProps) {
     stopTimer();
     const blob = new Blob(chunks, { type: mime || "video/webm" });
     const ext = mime.includes("mp4") ? "mp4" : "webm";
+    const meta: VideoFileMeta = { filename: `recording.${ext}`, mimeType: mime || "video/webm", durationSeconds: seconds, sizeBytes: blob.size };
     const objUrl = URL.createObjectURL(blob);
     setPreviewUrl(objUrl);
     setPendingBlob(blob);
-    setPendingMeta({ filename: `recording.${ext}`, mimeType: mime || "video/webm", durationSeconds: seconds, sizeBytes: blob.size });
+    setPendingMeta(meta);
     setPhase("preview");
+    onVideo(blob, meta);  // auto-attach immediately — no separate confirm step
   }
 
   function discard() {
@@ -330,11 +334,6 @@ function VideoUploader({ onVideo }: VideoUploaderProps) {
     setPhase("idle");
     if (fileInputRef.current) fileInputRef.current.value = "";
     onVideo(null, null);
-  }
-
-  function confirmVideo() {
-    if (!pendingBlob || !pendingMeta) return;
-    onVideo(pendingBlob, pendingMeta);
   }
 
   useEffect(() => {
@@ -404,13 +403,9 @@ function VideoUploader({ onVideo }: VideoUploaderProps) {
               <span className="font-medium text-gray-700">{pendingMeta.filename}</span><br />
               {fmtDuration(pendingMeta.durationSeconds)} · {fmtBytes(pendingMeta.sizeBytes)}
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button type="button" onClick={discard} className="text-xs text-gray-400 hover:text-red-500 transition">Remove</button>
-              <button type="button" onClick={confirmVideo}
-                className="rounded-xl bg-violet-600 text-white text-sm font-semibold px-4 py-2 hover:bg-violet-700 transition">
-                Use this video ✓
-              </button>
-            </div>
+            <button type="button" onClick={discard} className="text-xs text-gray-400 hover:text-red-500 transition shrink-0">
+              Remove
+            </button>
           </div>
         </div>
       )}

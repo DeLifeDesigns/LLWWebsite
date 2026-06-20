@@ -42,7 +42,6 @@ interface MemoryEntry {
   location: string;
   emotion: Emotion;
   media: MediaMeta[];        // replaces photo + videoMeta; no base64 stored
-  audio: string | null;      // kept as base64 — small enough for localStorage
   submittedAt: string;
 }
 
@@ -52,146 +51,6 @@ interface VideoFileMeta {
   mimeType: string;
   durationSeconds: number;
   sizeBytes: number;
-}
-
-// ─── Voice Recorder ──────────────────────────────────────────────────────────
-
-type RecordState = "idle" | "recording" | "preview";
-
-function VoiceRecorder({ onAudio }: { onAudio: (dataUrl: string | null) => void }) {
-  const [state, setState] = useState<RecordState>("idle");
-  const [seconds, setSeconds] = useState(0);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const mediaRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-
-  function pickMime() {
-    const candidates = [
-      "audio/webm;codecs=opus",
-      "audio/webm",
-      "audio/ogg;codecs=opus",
-      "audio/ogg",
-      "audio/mp4",
-    ];
-    return candidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
-  }
-
-  const stopTimer = useCallback(() => {
-    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
-  }, []);
-
-  const finalise = useCallback((chunks: Blob[], mime: string) => {
-    stopTimer();
-    const blob = new Blob(chunks, { type: mime || "audio/webm" });
-    const url = URL.createObjectURL(blob);
-    setAudioUrl(url);
-    setState("preview");
-    const reader = new FileReader();
-    reader.onload = () => onAudio(reader.result as string);
-    reader.readAsDataURL(blob);
-  }, [stopTimer, onAudio]);
-
-  async function startRecording() {
-    setError(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      const mime = pickMime();
-      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32_000 } : undefined);
-      chunksRef.current = [];
-      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
-      recorder.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        finalise(chunksRef.current, recorder.mimeType);
-      };
-      recorder.start(250);
-      mediaRef.current = recorder;
-      setState("recording");
-      setSeconds(0);
-      timerRef.current = setInterval(() => {
-        setSeconds((s) => {
-          if (s + 1 >= MAX_RECORD_SECONDS) { recorder.stop(); return MAX_RECORD_SECONDS; }
-          return s + 1;
-        });
-      }, 1000);
-    } catch {
-      setError("Microphone access was denied. Please allow microphone access and try again.");
-    }
-  }
-
-  function stopRecording() { mediaRef.current?.stop(); }
-
-  function discard() {
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
-    setAudioUrl(null);
-    setSeconds(0);
-    setState("idle");
-    onAudio(null);
-  }
-
-  useEffect(() => {
-    return () => {
-      stopTimer();
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
-    };
-  }, [stopTimer, audioUrl]);
-
-  const pct = (seconds / MAX_RECORD_SECONDS) * 100;
-  const fmt = (s: number) =>
-    `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-
-  return (
-    <div>
-      <label className="block text-sm font-semibold text-gray-700 mb-2">
-        Voice Message <span className="text-gray-400 font-normal">(optional · up to 60 s)</span>
-      </label>
-      {state === "idle" && (
-        <button type="button" onClick={startRecording}
-          className="flex items-center gap-2 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 hover:border-rose-300 hover:bg-rose-50 transition w-full py-5 justify-center text-gray-500 hover:text-rose-500">
-          <span className="text-2xl">🎙️</span>
-          <span className="text-sm font-medium">Tap to record</span>
-        </button>
-      )}
-      {state === "recording" && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-3 w-3">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-75" />
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-rose-600" />
-              </span>
-              <span className="text-sm font-semibold text-rose-700">Recording…</span>
-            </div>
-            <span className="text-sm font-mono text-rose-500">{fmt(seconds)} / 1:00</span>
-          </div>
-          <div className="h-1.5 rounded-full bg-rose-200 overflow-hidden">
-            <div className="h-full rounded-full bg-rose-500 transition-all duration-1000" style={{ width: `${pct}%` }} />
-          </div>
-          <button type="button" onClick={stopRecording}
-            className="self-end rounded-xl bg-rose-600 text-white text-sm font-semibold px-5 py-2 hover:bg-rose-700 transition">
-            Stop
-          </button>
-        </div>
-      )}
-      {state === "preview" && audioUrl && (
-        <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 flex flex-col gap-3">
-          <div className="flex items-center gap-2 text-sm text-gray-600 font-medium">
-            <span>🎙️</span><span>Voice message · {fmt(seconds)}</span>
-          </div>
-          <audio controls src={audioUrl} className="w-full h-10" />
-          <button type="button" onClick={discard} className="self-end text-xs text-gray-400 hover:text-red-500 transition">
-            Discard recording
-          </button>
-        </div>
-      )}
-      {error && <p className="mt-2 text-sm text-red-500">{error}</p>}
-    </div>
-  );
 }
 
 // ─── Video Uploader ───────────────────────────────────────────────────────────
@@ -431,8 +290,6 @@ export default function SharePage() {
   const [videoBlob, setVideoBlob] = useState<Blob | null>(null);
   const [videoFileMeta, setVideoFileMeta] = useState<VideoFileMeta | null>(null);
 
-  const [audio, setAudio] = useState<string | null>(null);
-
   // Upload state
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -594,7 +451,7 @@ export default function SharePage() {
               onClick={() => {
                 setForm({ name: "", relationship: "", memory: "", year: "", location: "" });
                 setEmotion(""); setPhotoFile(null); setPhotoPreviewUrl(null);
-                setVideoBlob(null); setVideoFileMeta(null); setAudio(null); setSubmitted(false);
+                setVideoBlob(null); setVideoFileMeta(null); setSubmitted(false);
               }}
               className="rounded-2xl bg-rose-600 py-3 text-white font-semibold hover:bg-rose-700 transition">
               Share Another Memory
@@ -740,9 +597,6 @@ export default function SharePage() {
 
           {/* Video */}
           <VideoUploader onVideo={handleVideo} />
-
-          {/* Voice */}
-          <VoiceRecorder onAudio={setAudio} />
 
           {/* Upload error */}
           {uploadError && (

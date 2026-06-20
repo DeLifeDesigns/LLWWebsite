@@ -48,12 +48,6 @@ export default function Home() {
             📖 View Memory Wall
           </Link>
 
-          <Link
-            href="/map"
-            className="rounded-2xl border-2 border-gray-300 py-4 text-gray-700 text-xl font-semibold hover:bg-gray-100 transition"
-          >
-            🌍 Explore Memory Map
-          </Link>
         </div>
 
         <div className="mt-14 border-t pt-8">

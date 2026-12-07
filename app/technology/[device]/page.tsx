@@ -333,13 +333,12 @@ export default async function DevicePage({ params }: { params: Promise<{ device:
           <div className="inner" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 24 }}>
             <div>
               <h2 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(28px, 3.5vw, 44px)", fontWeight: 300, fontStyle: "italic", color: "#FAF8F5", marginBottom: 8 }}>
-                Ready to experience it?
+                Explore the full suite.
               </h2>
-              <p style={{ fontSize: 14, fontWeight: 300, color: "rgba(250,248,245,0.6)" }}>Book a session at Lifeline Wellness — guided by one of our practitioners.</p>
+              <p style={{ fontSize: 14, fontWeight: 300, color: "rgba(250,248,245,0.6)" }}>Every device at Lifeline Wellness is chosen for a specific reason — learn what each one does.</p>
             </div>
             <div style={{ display: "flex", gap: 12 }}>
               <Link href="/technology" className="btn-outline" style={{ textDecoration: "none" }}>All devices</Link>
-              <Link href="/contact" className="btn-cyan" style={{ textDecoration: "none" }}>Contact us</Link>
             </div>
           </div>
         </section>

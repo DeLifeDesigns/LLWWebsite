@@ -1,16 +1,8 @@
 import Image from "next/image";
 import Nav from "./components/Nav";
 import Faq from "./components/Faq";
-import ContactForm from "./components/ContactForm";
 
 
-const services = [
-  { tag: "Flagship", name: "Red Light Therapy", desc: "Photobiomodulation that repairs cells, supports skin, and boosts mitochondrial energy." },
-  { tag: "Recovery", name: "Cryotherapy", desc: "Three minutes of whole-body cold to cut inflammation and speed recovery." },
-  { tag: "Infusion", name: "IV Therapy", desc: "Precision nutrient infusions delivered straight to the bloodstream." },
-  { tag: "Cognitive", name: "Neurofeedback", desc: "Brain training for focus, sleep, and stress response with real-time feedback." },
-  { tag: "Cellular", name: "PEMF Therapy", desc: "Pulsed electromagnetic fields that re-energize cells and ease pain." },
-];
 
 const pillars = [
   { title: "Measure First", desc: "Every protocol starts with your numbers — HRV, body composition, sleep, and labs — so nothing is guesswork." },
@@ -46,8 +38,7 @@ export default function Home() {
             <h1>A sanctuary<br />for cellular<br />renewal.</h1>
             <p className="hero-sub">Science-backed, non-invasive therapies that restore the energy your body needs to heal itself — guided by real data.</p>
             <div className="hero-actions">
-              <a href="#contact" className="btn-cyan">Book a session</a>
-              <a href="#services" className="btn-outline">Explore services</a>
+              <a href="/technology" className="btn-cyan">Explore our devices</a>
             </div>
             <div className="hero-proof">
               <div className="hero-proof-item">
@@ -77,7 +68,7 @@ export default function Home() {
               <p style={{ fontSize: 15, fontWeight: 300, lineHeight: 1.72, color: "rgba(250,248,244,0.75)", marginBottom: 28 }}>
                 Lie back as light, warmth, and gentle frequencies work together. Most people relax within minutes — and many feel the difference right after.
               </p>
-              <a href="#contact" className="btn-text">Schedule your first session →</a>
+              <a href="/technology" className="btn-text">Explore our technology →</a>
             </div>
           </div>
         </section>
@@ -103,27 +94,6 @@ export default function Home() {
                   <div className="stat-num">{n}</div>
                   <div className="stat-label">{l}</div>
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section id="services" style={{ padding: "100px 0" }}>
-          <div className="inner">
-            <div style={{ textAlign: "center", marginBottom: 56 }}>
-              <span className="section-label">Our Services</span>
-              <h2 className="section-h" style={{ maxWidth: 600, margin: "0 auto" }}>
-                A complete toolkit<br /><em>for every layer of healing.</em>
-              </h2>
-            </div>
-            <div className="line-grid services">
-              {services.map((s) => (
-                <a key={s.name} href="#contact" className="svc" style={{ textDecoration: "none", color: "inherit" }}>
-                  <span className="svc-tag">{s.tag}</span>
-                  <div className="svc-name">{s.name}</div>
-                  <p className="svc-desc">{s.desc}</p>
-                  <span className="svc-link">Book this →</span>
-                </a>
               ))}
             </div>
           </div>
@@ -175,25 +145,12 @@ export default function Home() {
               <span className="section-label">Common Questions</span>
               <h2 className="section-h">What to <em>expect.</em></h2>
               <p className="section-p" style={{ marginBottom: 36 }}>Everything you need to know before your first session.</p>
-              <a href="#contact" className="btn-cyan">Book Free Consultation</a>
+              <a href="/technology" className="btn-cyan">View all devices</a>
             </div>
             <Faq />
           </div>
         </section>
 
-        <section id="contact" style={{ background: "var(--stone-bg)", padding: "100px 0", borderTop: "1px solid var(--border)" }}>
-          <div className="inner two-col" style={{ alignItems: "start" }}>
-            <div>
-              <span className="section-label">Contact Us</span>
-              <h2 className="section-h">Let&rsquo;s talk about <em>your health.</em></h2>
-              <p className="section-p">Ready to feel the difference? Send us a note and we&rsquo;ll set up your free consultation.</p>
-            </div>
-            <div style={{ background: "var(--cream)", padding: "40px 36px" }}>
-              <h3 style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 300, marginBottom: 24 }}>Schedule a free consultation</h3>
-              <ContactForm />
-            </div>
-          </div>
-        </section>
       </main>
 
       <footer style={{ background: "#100E0C", padding: "56px 0", fontSize: 13, color: "rgba(250,248,244,0.4)" }}>
@@ -204,9 +161,9 @@ export default function Home() {
               <p style={{ fontWeight: 300, lineHeight: 1.65, maxWidth: 220 }}>Science-backed, non-invasive recovery and performance.</p>
             </div>
             {[
-              ["Services", ["Red Light", "Cryotherapy", "IV Therapy", "Neurofeedback", "PEMF"]],
-              ["Company", ["About", "Our Science", "Results", "FAQ"]],
-              ["Visit", ["Book a Session", "Contact", "Gift Cards"]],
+              ["Technology", ["Quantum Energy Bed", "Cognyva Helmet", "HydraSauna", "Hyperbaric Chambers", "NeuroCatch"]],
+              ["Company", ["About", "Our Science", "FAQ"]],
+              ["Connect", ["Contact", "Shop", "Resources"]],
             ].map(([title, items]) => (
               <div key={title as string}>
                 <div style={{ fontSize: 10, fontWeight: 500, letterSpacing: "0.14em", textTransform: "uppercase", color: "rgba(250,248,244,0.6)", marginBottom: 16 }}>{title}</div>
